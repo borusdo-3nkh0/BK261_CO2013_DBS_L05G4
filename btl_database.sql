@@ -168,10 +168,7 @@ CREATE TABLE NHAN_VIEN (
 
 -- RANG BUOC (14.1)
     CONSTRAINT chk_nhan_vien_luong
-        CHECK (muc_luong > 0),
-
-    CONSTRAINT chk_nhan_vien_quan_ly
-        CHECK (ma_nvql IS NULL OR ma_nvql <> ma_nv)
+        CHECK (muc_luong > 0)
 );
 
 
