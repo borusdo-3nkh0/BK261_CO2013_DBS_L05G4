@@ -1,0 +1,18 @@
+{
+  "name": "cinema-btl2-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ứng dụng web minh họa BTL2 CO2013 - Hệ thống rạp chiếu phim (L05 - Nhóm 4)",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.14.0"
+  }
+}
