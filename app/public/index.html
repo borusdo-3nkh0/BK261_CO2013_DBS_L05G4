@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quản lý rạp chiếu phim – BTL2 CO2013</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23c8102e'/%3E%3Cpath d='M6 4l6 4-6 4z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">▶</span>
+      <div>
+        <div class="brand-title">Cinema Admin</div>
+        <div class="brand-sub">BTL2 CO2013 · L05 · Nhóm 4</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="phim" role="tab">Danh mục phim</button>
+      <button class="tab" data-tab="thong-ke" role="tab">Thống kê</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ===================== 3.2 DANH SÁCH PHIM ===================== -->
+    <section id="tab-phim" class="tab-panel active">
+      <div class="page-head">
+        <div>
+          <h1>Danh mục phim</h1>
+          <p class="muted">Danh sách lấy từ thủ tục <code>sp_tim_kiem_phim</code>. Thêm / sửa / xóa gọi <code>sp_them_phim</code>, <code>sp_sua_phim</code>, <code>sp_xoa_phim</code>.</p>
+        </div>
+        <button id="btn-add" class="btn primary">+ Thêm phim</button>
+      </div>
+
+      <form id="filter-form" class="card filters" novalidate>
+        <label class="grow">
+          <span>Từ khóa</span>
+          <input type="search" name="tu_khoa" maxlength="100" placeholder="Mã, tên phim, quốc gia, đạo diễn…">
+        </label>
+        <label>
+          <span>Thể loại</span>
+          <select name="the_loai"><option value="">Tất cả</option></select>
+        </label>
+        <label>
+          <span>Phân loại</span>
+          <select name="do_tuoi">
+            <option value="">Tất cả</option>
+            <option value="0">P – Mọi lứa tuổi</option>
+            <option value="13">T13</option>
+            <option value="16">T16</option>
+            <option value="18">T18</option>
+          </select>
+        </label>
+        <label>
+          <span>Khởi chiếu từ</span>
+          <input type="date" name="tu_ngay">
+        </label>
+        <label>
+          <span>đến</span>
+          <input type="date" name="den_ngay">
+        </label>
+        <label class="wide">
+          <span>Sắp xếp</span>
+          <select name="sap_xep">
+            <option value="ngay_desc">Mới khởi chiếu trước</option>
+            <option value="ngay_asc">Cũ nhất trước</option>
+            <option value="ten_asc">Tên A → Z</option>
+            <option value="ten_desc">Tên Z → A</option>
+            <option value="thoi_luong_desc">Dài nhất trước</option>
+            <option value="thoi_luong_asc">Ngắn nhất trước</option>
+            <option value="do_tuoi_asc">Độ tuổi tăng dần</option>
+            <option value="do_tuoi_desc">Độ tuổi giảm dần</option>
+          </select>
+        </label>
+        <div class="filter-actions">
+          <button type="submit" class="btn primary">Tìm kiếm</button>
+          <button type="button" id="btn-reset" class="btn ghost">Xóa lọc</button>
+        </div>
+        <p class="field-error filter-error" id="filter-error"></p>
+      </form>
+
+      <div class="card">
+        <div class="table-head">
+          <span id="phim-count" class="muted"></span>
+          <span class="muted small">Bấm tiêu đề cột để sắp xếp</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Mã</th>
+                <th class="sortable" data-sort="ten">Tên phim</th>
+                <th>Quốc gia</th>
+                <th class="sortable" data-sort="ngay">Khởi chiếu</th>
+                <th class="sortable" data-sort="do_tuoi">Phân loại</th>
+                <th class="sortable num" data-sort="thoi_luong">Thời lượng</th>
+                <th>Đạo diễn</th>
+                <th>Trạng thái</th>
+                <th class="actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="phim-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 3.3 THỐNG KÊ ===================== -->
+    <section id="tab-thong-ke" class="tab-panel">
+      <div class="page-head">
+        <div>
+          <h1>Thống kê</h1>
+          <p class="muted">Doanh thu: thủ tục <code>sp_thong_ke_doanh_thu_phim</code> + hàm <code>fn_doanh_thu_thuc_phim</code>. Hạng khách: hàm <code>fn_hang_thanh_vien</code>.</p>
+        </div>
+      </div>
+
+      <h2>Doanh thu vé theo phim</h2>
+      <form id="dt-form" class="card filters" novalidate>
+        <label>
+          <span>Ngày chiếu từ</span>
+          <input type="date" name="tu_ngay">
+        </label>
+        <label>
+          <span>đến</span>
+          <input type="date" name="den_ngay">
+        </label>
+        <label>
+          <span>Rạp</span>
+          <select name="ma_rap"><option value="">Tất cả rạp</option></select>
+        </label>
+        <label>
+          <span>Doanh thu tối thiểu (đ)</span>
+          <input type="number" name="doanh_thu_toi_thieu" min="0" step="1000" placeholder="0">
+        </label>
+        <label>
+          <span>Số vé tối thiểu</span>
+          <input type="number" name="so_ve_toi_thieu" min="0" step="1" placeholder="0">
+        </label>
+        <div class="filter-actions">
+          <button type="submit" class="btn primary">Thống kê</button>
+        </div>
+        <p class="field-error filter-error" id="dt-error"></p>
+      </form>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Phim</th>
+                <th class="num">Suất có bán</th>
+                <th class="num">Vé</th>
+                <th class="num">Khách</th>
+                <th class="num">Giá vé TB</th>
+                <th class="num">Doanh thu gộp</th>
+                <th class="num" title="fn_doanh_thu_thuc_phim: sau khi phân bổ khuyến mãi">Thực thu*</th>
+                <th class="num">Lấp đầy</th>
+              </tr>
+            </thead>
+            <tbody id="dt-body"></tbody>
+            <tfoot id="dt-foot"></tfoot>
+          </table>
+        </div>
+        <p class="muted small" id="dt-note">* Thực thu = doanh thu gộp trừ phần khuyến mãi của từng hóa đơn, phân bổ theo tỉ lệ giá vé của phim trong hóa đơn (hàm <code>fn_doanh_thu_thuc_phim</code>).</p>
+      </div>
+
+      <h2>Hạng thành viên theo năm</h2>
+      <form id="hang-form" class="card filters" novalidate>
+        <label>
+          <span>Năm</span>
+          <input type="number" name="nam" min="2000" max="2100" step="1" required>
+        </label>
+        <label class="grow">
+          <span>Tìm khách</span>
+          <input type="search" name="tu_khoa" maxlength="100" placeholder="Mã hoặc họ tên khách hàng">
+        </label>
+        <div class="filter-actions">
+          <button type="submit" class="btn primary">Xếp hạng</button>
+        </div>
+        <p class="field-error filter-error" id="hang-error"></p>
+      </form>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Mã KH</th>
+                <th>Họ tên</th>
+                <th>Loại thẻ</th>
+                <th class="num">Số hóa đơn</th>
+                <th class="num">Tổng chi tiêu</th>
+                <th>Hạng (fn_hang_thanh_vien)</th>
+              </tr>
+            </thead>
+            <tbody id="hang-body"></tbody>
+          </table>
+        </div>
+        <p class="muted small">Kim cương: chi ≥ 700.000đ và đến rạp ≥ 4 ngày · Vàng: chi ≥ 400.000đ · Bạc: chi ≥ 200.000đ hoặc ≥ 2 ngày · còn lại: Thành viên.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== 3.1 FORM THÊM / SỬA PHIM ===================== -->
+  <dialog id="phim-dialog" class="modal">
+    <form id="phim-form" method="dialog" novalidate>
+      <header class="modal-head">
+        <h2 id="phim-dialog-title">Thêm phim</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Đóng">✕</button>
+      </header>
+
+      <div class="form-alert" id="phim-form-alert" role="alert" hidden></div>
+
+      <div class="form-grid">
+        <label>
+          <span>Mã phim</span>
+          <input name="ma_phim" maxlength="10" placeholder="Để trống để tự sinh (VD: P12)">
+          <small class="field-error" data-for="ma_phim"></small>
+        </label>
+        <label>
+          <span>Phân loại độ tuổi <b class="req">*</b></span>
+          <select name="do_tuoi" required>
+            <option value="">-- Chọn --</option>
+            <option value="0">P – Mọi lứa tuổi</option>
+            <option value="13">T13 – Từ 13 tuổi</option>
+            <option value="16">T16 – Từ 16 tuổi</option>
+            <option value="18">T18 – Từ 18 tuổi</option>
+          </select>
+          <small class="field-error" data-for="do_tuoi"></small>
+        </label>
+        <label class="span-2">
+          <span>Tên phim <b class="req">*</b></span>
+          <input name="ten_phim" maxlength="255" required>
+          <small class="field-error" data-for="ten_phim"></small>
+        </label>
+        <label>
+          <span>Quốc gia</span>
+          <input name="quoc_gia" maxlength="100" list="dl-quoc-gia">
+          <datalist id="dl-quoc-gia"></datalist>
+          <small class="field-error" data-for="quoc_gia"></small>
+        </label>
+        <label>
+          <span>Ngày khởi chiếu <b class="req">*</b></span>
+          <input type="date" name="ngay_khoi_chieu" required>
+          <small class="field-error" data-for="ngay_khoi_chieu"></small>
+        </label>
+        <label>
+          <span>Thời lượng (phút) <b class="req">*</b></span>
+          <input type="number" name="thoi_luong" min="30" max="300" step="1" required>
+          <small class="field-error" data-for="thoi_luong"></small>
+        </label>
+        <div></div>
+        <label class="span-2">
+          <span>Tóm tắt <small class="muted" id="tom-tat-count">0/2000</small></span>
+          <textarea name="tom_tat" rows="4" maxlength="2000"></textarea>
+          <small class="field-error" data-for="tom_tat"></small>
+        </label>
+      </div>
+
+      <footer class="modal-foot">
+        <button type="button" id="btn-delete-in-form" class="btn danger" hidden>Xóa phim</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-close>Hủy</button>
+        <button type="submit" class="btn primary" id="btn-save">Lưu</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Hộp xác nhận xóa -->
+  <dialog id="confirm-dialog" class="modal small">
+    <div class="modal-head"><h2>Xác nhận xóa</h2></div>
+    <p id="confirm-text"></p>
+    <p class="muted small">Chỉ xóa được phim chưa từng xếp suất chiếu. Phim đã bán vé được giữ lại để đối soát doanh thu.</p>
+    <footer class="modal-foot">
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" id="confirm-no">Hủy</button>
+      <button type="button" class="btn danger" id="confirm-yes">Xóa</button>
+    </footer>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

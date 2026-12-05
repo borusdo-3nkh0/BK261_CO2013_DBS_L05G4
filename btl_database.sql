@@ -4,8 +4,13 @@
 -- =========================================================
 
 -- CREATE DATABASE
-CREATE DATABASE IF NOT EXISTS CINEMA_DB;
+-- Xóa và tạo lại để có thể chạy lại toàn bộ script (reset trước khi demo).
+DROP DATABASE IF EXISTS CINEMA_DB;
+CREATE DATABASE CINEMA_DB
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
 USE CINEMA_DB;
+SET NAMES utf8mb4;
 
 
 -- =========================================================
@@ -23,6 +28,14 @@ CREATE TABLE NGUOI (
 
     CONSTRAINT uq_nguoi_sdt UNIQUE (sdt),
     CONSTRAINT uq_nguoi_email UNIQUE (email),
+
+    -- SĐT Việt Nam: 10 chữ số, bắt đầu bằng 0
+    CONSTRAINT chk_nguoi_sdt
+        CHECK (sdt IS NULL OR REGEXP_LIKE(sdt, '^0[0-9]{9}$')),
+
+    CONSTRAINT chk_nguoi_email
+        CHECK (email IS NULL
+               OR REGEXP_LIKE(email, '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$')),
 
     CONSTRAINT chk_nguoi_gioi_tinh
         CHECK (
@@ -58,8 +71,9 @@ CREATE TABLE PHIM (
     tom_tat          TEXT,
     thoi_luong       INT NOT NULL,
 
+    -- Phân loại phim: P (0), T13, T16, T18
     CONSTRAINT chk_phim_do_tuoi
-        CHECK (do_tuoi >= 0),
+        CHECK (do_tuoi IN (0, 13, 16, 18)),
 -- RANG BUOC (14.3)
 
     CONSTRAINT chk_phim_thoi_luong

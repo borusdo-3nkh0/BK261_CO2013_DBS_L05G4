@@ -1,0 +1,26 @@
+# MySQL 8 cho môi trường phát triển / demo.
+# Lần đầu khởi động sẽ tự chạy các script theo thứ tự tên file trong
+# /docker-entrypoint-initdb.d. Muốn nạp lại từ đầu:
+#   docker compose down -v && docker compose up -d
+# Đổi cổng máy host: đặt biến MYSQL_PORT (mặc định 3306).
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: btl2-cinema-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./btl_database.sql:/docker-entrypoint-initdb.d/01_btl_database.sql:ro
+      - ./constrains.sql:/docker-entrypoint-initdb.d/02_constrains.sql:ro
+      - ./thu_tuc_phim.sql:/docker-entrypoint-initdb.d/03_thu_tuc_phim.sql:ro
+      - ./truy_van.sql:/docker-entrypoint-initdb.d/04_truy_van.sql:ro
+      - ./ham.sql:/docker-entrypoint-initdb.d/05_ham.sql:ro
+      - ./du_lieu_mau.sql:/docker-entrypoint-initdb.d/06_du_lieu_mau.sql:ro
+
+volumes:
+  mysql-data:
