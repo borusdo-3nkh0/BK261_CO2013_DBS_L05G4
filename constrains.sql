@@ -20,6 +20,18 @@
 -- Bản btl_database.sql hiện tại đã bỏ CHECK tự quản lý.
 -- Mục (12) bên dưới xử lý cả tự quản lý và quản lý cùng rạp.
 --
+-- BỔ SUNG CHO BTL2
+--
+-- (EERD) Disjoint NGUOI -> KHACH_HANG / NHAN_VIEN.
+-- Thuộc tính dẫn xuất DAO_DIEN.so_phim (cuối file).
+--
+-- DÙNG ĐỂ TRÌNH BÀY MỤC 2.2 (xem kiem_thu.sql, phần 2.2):
+--   2.2.1 Ràng buộc nghiệp vụ: (4) chống trùng lịch phòng chiếu
+--         -> rb_lap_lich, rb_suat_bi, rb_suat_bu, rb_phim_au.
+--   2.2.2 Thuộc tính dẫn xuất: HOA_DON_DAT_VE.tong_tien (B)
+--         -> KHACH_HANG.diem_tich_luy (A). B được tính trước
+--         (rb_hddv_bu), rồi A cập nhật từ B (rb_hddv_au).
+--
 -- Cài một lần, sau khi tạo đủ 22 bảng và trước khi nạp mẫu.
 -- Các bảng cần dùng InnoDB.
 -- ============================================================
@@ -67,10 +79,44 @@ BEFORE UPDATE ON THE_THANH_VIEN
 FOR EACH ROW
     CALL rb_kiem_tra_ngay_the(NEW.ma_kh, NEW.ngay_phat_hanh)$$
 
+-- ============================================================
+-- (EERD) Chuyên biệt hóa NGUOI là disjoint (d):
+-- một người không thể vừa là KHACH_HANG vừa là NHAN_VIEN.
+-- Thao tác vi phạm: INSERT vào một bảng con với mã đã có ở
+-- bảng con kia, hoặc UPDATE mã của bảng con thành mã đó.
+-- ============================================================
+
+CREATE PROCEDURE rb_kiem_tra_disjoint(
+    IN p_ma VARCHAR(10),
+    IN p_vai_tro_moi VARCHAR(10)   -- 'KHACH' hoặc 'NHANVIEN'
+)
+BEGIN
+    IF p_vai_tro_moi = 'KHACH'
+       AND EXISTS (SELECT 1 FROM NHAN_VIEN WHERE ma_nv = p_ma) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Người này đã là nhân viên, không thể đồng thời là khách hàng';
+    END IF;
+
+    IF p_vai_tro_moi = 'NHANVIEN'
+       AND EXISTS (SELECT 1 FROM KHACH_HANG WHERE ma_kh = p_ma) THEN
+        SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Người này đã là khách hàng, không thể đồng thời là nhân viên';
+    END IF;
+END$$
+
+CREATE TRIGGER rb_khach_bi
+BEFORE INSERT ON KHACH_HANG
+FOR EACH ROW
+    CALL rb_kiem_tra_disjoint(NEW.ma_kh, 'KHACH')$$
+
 CREATE TRIGGER rb_khach_bu
 BEFORE UPDATE ON KHACH_HANG
 FOR EACH ROW
 BEGIN
+    IF NEW.ma_kh <> OLD.ma_kh THEN
+        CALL rb_kiem_tra_disjoint(NEW.ma_kh, 'KHACH');
+    END IF;
+
     IF NEW.ngay_dang_ky <> OLD.ngay_dang_ky AND EXISTS (
         SELECT 1
         FROM THE_THANH_VIEN
@@ -112,14 +158,21 @@ END$$
 CREATE TRIGGER rb_nhan_vien_bi
 BEFORE INSERT ON NHAN_VIEN
 FOR EACH ROW
+BEGIN
+    CALL rb_kiem_tra_disjoint(NEW.ma_nv, 'NHANVIEN');
     CALL rb_kiem_tra_quan_ly(
         NEW.ma_nv, NEW.ma_nvql, NEW.ma_rap_lam_viec
-    )$$
+    );
+END$$
 
 CREATE TRIGGER rb_nhan_vien_bu
 BEFORE UPDATE ON NHAN_VIEN
 FOR EACH ROW
 BEGIN
+    IF NEW.ma_nv <> OLD.ma_nv THEN
+        CALL rb_kiem_tra_disjoint(NEW.ma_nv, 'NHANVIEN');
+    END IF;
+
     CALL rb_kiem_tra_quan_ly(
         NEW.ma_nv, NEW.ma_nvql, NEW.ma_rap_lam_viec
     );
@@ -154,6 +207,7 @@ BEGIN
     DECLARE v_khoi_chieu DATE;
     DECLARE v_thoi_luong INT;
     DECLARE v_phong VARCHAR(10);
+    DECLARE v_trung VARCHAR(128);
 
     -- Tuần tự hóa các thao tác lập lịch cho cùng một phòng.
     SELECT ma_phong INTO v_phong
@@ -176,18 +230,25 @@ BEGIN
         p_bat_dau, SEC_TO_TIME((v_thoi_luong + 15) * 60)
     );
 
-    IF EXISTS (
-        SELECT 1
-        FROM SUAT_CHIEU s
-        WHERE s.ma_rap = p_ma_rap
-          AND s.ma_phong = p_ma_phong
-          AND s.ngay_chieu = p_ngay
-          AND (p_ma_suat_cu IS NULL OR s.ma_suat <> p_ma_suat_cu)
-          AND s.gio_bat_dau <= p_ket_thuc
-          AND p_bat_dau <= s.gio_ket_thuc
-    ) THEN
+    SELECT CONCAT('Suất ', TIME_FORMAT(p_bat_dau, '%H:%i'), '–',
+                  TIME_FORMAT(p_ket_thuc, '%H:%i'), ' bị trùng với suất ', s.ma_suat,
+                  ' (', TIME_FORMAT(s.gio_bat_dau, '%H:%i'), '–',
+                  TIME_FORMAT(s.gio_ket_thuc, '%H:%i'), ') cùng phòng ',
+                  p_ma_rap, '/', p_ma_phong, ' ngày ', DATE_FORMAT(p_ngay, '%d/%m/%Y'))
+      INTO v_trung
+    FROM SUAT_CHIEU s
+    WHERE s.ma_rap = p_ma_rap
+      AND s.ma_phong = p_ma_phong
+      AND s.ngay_chieu = p_ngay
+      AND (p_ma_suat_cu IS NULL OR s.ma_suat <> p_ma_suat_cu)
+      AND s.gio_bat_dau <= p_ket_thuc
+      AND p_bat_dau <= s.gio_ket_thuc
+    ORDER BY s.gio_bat_dau
+    LIMIT 1;
+
+    IF v_trung IS NOT NULL THEN
         SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Khoảng giờ này bị trùng với một suất khác trong cùng phòng';
+            SET MESSAGE_TEXT = v_trung;
     END IF;
 END$$
 
@@ -559,5 +620,59 @@ CREATE TRIGGER rb_hdbn_ad
 AFTER DELETE ON HOA_DON_BAP_NUOC
 FOR EACH ROW
     CALL rb_dieu_chinh_diem(OLD.ma_kh, OLD.tong_tien, NULL, 0)$$
+
+-- ============================================================
+-- Thuộc tính dẫn xuất DAO_DIEN.so_phim = số phim trong CHI_DAO.
+-- DML làm thay đổi: INSERT/DELETE/UPDATE trên CHI_DAO,
+-- DELETE PHIM (CHI_DAO bị xóa theo ON DELETE CASCADE, mà
+-- thao tác cascade trong MySQL không kích hoạt trigger),
+-- và sửa trực tiếp cột so_phim (bị tính lại, không cho nhập tay).
+-- ============================================================
+
+CREATE TRIGGER rb_dd_bi
+BEFORE INSERT ON DAO_DIEN
+FOR EACH ROW
+    SET NEW.so_phim = (
+        SELECT COUNT(*) FROM CHI_DAO WHERE ma_dd = NEW.ma_dd
+    )$$
+
+CREATE TRIGGER rb_dd_bu
+BEFORE UPDATE ON DAO_DIEN
+FOR EACH ROW
+    SET NEW.so_phim = (
+        SELECT COUNT(*) FROM CHI_DAO WHERE ma_dd = NEW.ma_dd
+    )$$
+
+CREATE TRIGGER rb_chi_dao_ai
+AFTER INSERT ON CHI_DAO
+FOR EACH ROW
+    UPDATE DAO_DIEN
+    SET so_phim = so_phim
+    WHERE ma_dd = NEW.ma_dd$$
+
+CREATE TRIGGER rb_chi_dao_au
+AFTER UPDATE ON CHI_DAO
+FOR EACH ROW
+    UPDATE DAO_DIEN
+    SET so_phim = so_phim
+    WHERE ma_dd IN (OLD.ma_dd, NEW.ma_dd)$$
+
+CREATE TRIGGER rb_chi_dao_ad
+AFTER DELETE ON CHI_DAO
+FOR EACH ROW
+    UPDATE DAO_DIEN
+    SET so_phim = so_phim
+    WHERE ma_dd = OLD.ma_dd$$
+
+CREATE TRIGGER rb_phim_ad
+AFTER DELETE ON PHIM
+FOR EACH ROW
+    -- Không biết trước đạo diễn nào bị ảnh hưởng (CHI_DAO đã bị
+    -- cascade), nên chỉ tính lại những đạo diễn đang lệch số liệu.
+    UPDATE DAO_DIEN d
+    SET d.so_phim = d.so_phim
+    WHERE d.so_phim <> (
+        SELECT COUNT(*) FROM CHI_DAO c WHERE c.ma_dd = d.ma_dd
+    )$$
 
 DELIMITER ;

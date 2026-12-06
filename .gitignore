@@ -3,3 +3,7 @@
 *.pdf
 *.md
 !/README.md
+
+# Ung dung web
+node_modules/
+.env
